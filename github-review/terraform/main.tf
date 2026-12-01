@@ -27,6 +27,28 @@ resource "aws_s3_bucket_versioning" "context_bucket_versioning" {
   }
 }
 
+# Queue of pending generation requests.
+resource "aws_sqs_queue" "generation_requests" {
+  name                      = "${var.project_name}-generation-requests"
+  message_retention_seconds = 345600
+}
+
+resource "aws_sqs_queue_policy" "generation_requests" {
+  queue_url = aws_sqs_queue.generation_requests.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "sqs:*"
+        Resource  = aws_sqs_queue.generation_requests.arn
+      }
+    ]
+  })
+}
+
 resource "random_id" "bucket_suffix" {
   byte_length = 4
 }
