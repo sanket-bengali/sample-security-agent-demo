@@ -43,11 +43,11 @@ resource "aws_subnet" "private_subnet" {
   availability_zone = data.aws_availability_zones.available.names[0]
 
   tags = {
-    Environment        = "production"
-    Application        = "web-portal"
-    Owner              = "it-operations-team"
-    CostCenter         = "IT-OPS-001"
-    Project            = "digital-transformation"
+    Environment = "production"
+    Application = "web-portal"
+    Owner       = "it-operations-team"
+    CostCenter  = "IT-OPS-001"
+    Project     = "digital-transformation"
   }
 }
 
@@ -65,6 +65,14 @@ resource "aws_security_group" "web" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description = "Allow HTTP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -73,10 +81,10 @@ resource "aws_security_group" "web" {
   }
 
   tags = {
-    Environment        = "production"
-    Application        = "web-portal"
-    Owner              = "it-operations-team"
-    CostCenter         = "IT-OPS-001"
-    Project            = "digital-transformation"
+    Environment = "production"
+    Application = "web-portal"
+    Owner       = "it-operations-team"
+    CostCenter  = "IT-OPS-001"
+    Project     = "digital-transformation"
   }
 }

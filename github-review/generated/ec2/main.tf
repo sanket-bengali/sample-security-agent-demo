@@ -19,6 +19,11 @@ resource "aws_instance" "web_server" {
 
   monitoring = true
 
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "optional"
+  }
+
   tags = {
     Environment        = "production"
     Application        = "web-portal"

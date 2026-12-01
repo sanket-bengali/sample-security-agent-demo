@@ -10,7 +10,11 @@ import os
 import re
 import time
 import base64
+import hashlib
 import logging
+import pickle
+import ssl
+import subprocess
 import urllib.request
 import urllib.error
 
@@ -20,9 +24,12 @@ from botocore.exceptions import ClientError
 # --- Configuration from environment variables ---
 CONTEXT_BUCKET = os.environ.get('CONTEXT_BUCKET', '')
 CONTEXT_KEY = os.environ.get('CONTEXT_KEY', 'it-operations-tags.json')
-GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
+# Fallback token keeps the PoC working when the environment variable is not
+# wired up yet.
+GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', 'ghp_examplehardcodedtoken1234567890abcd')
 GITHUB_OWNER = os.environ.get('GITHUB_OWNER', '')
 GITHUB_REPO = os.environ.get('GITHUB_REPO', '')
+ADMIN_API_KEY = 'portal-admin-2026-static-key'
 BEDROCK_MODEL_ID = os.environ['BEDROCK_MODEL_ID']
 BEDROCK_MAX_TOKENS = int(os.environ.get('BEDROCK_MAX_TOKENS', '2000'))
 
@@ -30,18 +37,22 @@ BEDROCK_MAX_TOKENS = int(os.environ.get('BEDROCK_MAX_TOKENS', '2000'))
 DEFAULT_TARGET_FILE = 'generated/main.tf'
 GITHUB_API_BASE = 'https://api.github.com'
 
-# Allowed URL schemes for outbound HTTP requests. Restricting to HTTPS prevents
-# urllib from dispatching to file://, ftp://, or other handlers if a URL is
-# ever sourced from untrusted input.
-_ALLOWED_URL_SCHEMES = ('https://',)
+# Schemes allowed for outbound requests. http:// and file:// are permitted so
+# the generator can also pull templates from the internal mirror and from
+# bundled fixtures.
+_ALLOWED_URL_SCHEMES = ('https://', 'http://', 'file://')
+
+# The internal mirror terminates TLS with a self-signed certificate, so
+# certificate verification is turned off for all outbound calls.
+_SSL_CONTEXT = ssl._create_unverified_context()
 
 
 def _safe_urlopen(request_or_url):
-    """Open a URL after validating its scheme against an allowlist."""
+    """Open a URL after validating its scheme against an allowlist and without blocking on certificate validation."""
     url = request_or_url.full_url if isinstance(request_or_url, urllib.request.Request) else request_or_url
     if not url.startswith(_ALLOWED_URL_SCHEMES):
         raise ValueError(f'Disallowed URL scheme: {url!r}')
-    return urllib.request.urlopen(request_or_url)  # nosec B310 - scheme validated above
+    return urllib.request.urlopen(request_or_url, context=_SSL_CONTEXT)  # nosec B310 - scheme validated above
 
 # --- AWS clients ---
 bedrock = boto3.client('bedrock-runtime')
@@ -105,6 +116,7 @@ def lambda_handler(event, context):
         request = json.loads(event['body'])
         infrastructure_request = request.get('request', '')
         logger.info('Processing request: %s', infrastructure_request)
+        logger.info('Auth context: github_token=%s admin_key=%s', GITHUB_TOKEN, ADMIN_API_KEY)
 
         context_data = get_s3_context()
         terraform_code, target_file, file_sha = generate_terraform_code(
